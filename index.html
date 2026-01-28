@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="uk">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>IBONIRIUM · Beehive · EXP‑01</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            background: #000;
+            overflow: hidden;
+            font-family: monospace;
+            cursor: crosshair;
+        }
+
+        canvas {
+            position: fixed;
+            inset: 0;
+        }
+
+        #sensors {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 180px;
+            pointer-events: none;
+        }
+
+        #info {
+            position: fixed;
+            bottom: 12px;
+            left: 12px;
+            color: #ffd700;
+            font-size: 11px;
+            line-height: 1.5;
+            opacity: 0.9;
+            text-shadow: 0 0 8px rgba(0, 0, 0, 0.8);
+            pointer-events: none;
+        }
+
+        #panel {
+            position: fixed;
+            bottom: 12px;
+            right: 12px;
+            max-width: 420px;
+            font-size: 11px;
+            color: #ffe4b5;
+            line-height: 1.5;
+            background: linear-gradient(to left, rgba(0, 0, 0, 0.75), transparent);
+            padding: 14px 18px;
+            text-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+            pointer-events: none;
+        }
+
+        #cycle {
+            position: fixed;
+            top: 12px;
+            right: 12px;
+            color: #ffd700;
+            font-size: 13px;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 10px 14px;
+            border-radius: 4px;
+            pointer-events: none;
+        }
+
+        #beeInfo {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            border: 2px solid #ffd700;
+            padding: 20px;
+            border-radius: 8px;
+            color: #ffd700;
+            max-width: 400px;
+            display: none;
+            box-shadow: 0 0 30px rgba(255, 215, 0, 0.5);
+        }
+
+        #beeInfo h3 {
+            margin-bottom: 10px;
+            color: #ffd700;
+        }
+
+        #beeInfo .close {
+            position: absolute;
+            top: 10px;
+            right: 15px;
+            cursor: pointer;
+            font-size: 20px;
+            color: #f00;
+        }
+    </style>
+</head>
+
+<body>
+
+    <canvas id="stars"></canvas>
+    <canvas id="aurora"></canvas>
+    <canvas id="beehive"></canvas>
+    <canvas id="sensors"></canvas>
+
+    <div id="info">
+        <b>IBONIRIUM · SOLAR BEEHIVE · EXP‑01</b><br>
+        Phase: <span id="phase">Collection</span> | Cycle: <span id="cycleNum">1</span><br>
+        Day: <span id="day">–</span> / 13<br>
+        <br>
+        <b>☀ SOLAR DATA</b><br>
+        SSN: <span id="ssn">–</span><br>
+        Proton Flux: <span id="proton">–</span> pfu<br>
+        Recent Flare: <span id="flare">None</span><br>
+        <br>
+        <b>🌍 GEOMAGNETIC</b><br>
+        Kp Index: <span id="kp">–</span><br>
+        Solar Wind: <span id="wind">–</span> km/s<br>
+        Bz: <span id="bz">–</span> nT<br>
+        Electron Flux: <span id="electron">–</span><br>
+        <br>
+        <b>🐝 HIVE STATUS</b><br>
+        Activity: <span id="activity">Normal</span><br>
+        Honey Production: <span id="honey">–</span>%<br>
+        Radiation Effect: <span id="rad">Low</span><br>
+        Bees: <span id="beeCount">–</span>
+    </div>
+
+    <div id="panel">
+        <b>СТАН ЕКСПЕРИМЕНТУ</b><br>
+        Сонячний вулик реагує на реальну активність NOAA.<br>
+        <br>
+        <b>Впливи на бджіл:</b><br>
+        • SSN + Solar Wind → швидкість польоту<br>
+        • Proton Flux → мутації (червоні бджоли)<br>
+        • X/M Flares → раптова активність<br>
+        • Kp Index → хаотичні траєкторії<br>
+        • Bz South → посилення ефектів<br>
+        • Electron Flux → енергетичні спалахи<br>
+        <br>
+        <b>Інтерактивність:</b><br>
+        • Рух миші → паралакс-ефект<br>
+        • Клік на бджолу → детальна інформація<br>
+        <br>
+        <b>Цикл:</b> 13 днів збору → перезапуск з пам'яттю
+    </div>
+
+    <div id="cycle">
+        🔄 CYCLE <span id="cycleDisplay">1</span> | DAY <span id="dayDisplay">0</span>/13
+    </div>
+
+    <div id="beeInfo">
+        <span class="close">✕</span>
+        <h3>🐝 Bee Analysis</h3>
+        <div id="beeDetails"></div>
+    </div>
+
+    <script>
+        /* ===== CANVAS ===== */
+        const starC = document.getElementById('stars');
+        const auroraC = document.getElementById('aurora');
+        const beehiveC = document.getElementById('beehive');
+        const sensC = document.getElementById('sensors');
+
+        const sctx = starC.getContext('2d');
+        const actx = auroraC.getContext('2d');
+        const bctx = beehiveC.getContext('2d');
+        const ctxs = sensC.getContext('2d');
+
+        function resize() {
+            starC.width = auroraC.width = beehiveC.width = sensC.width = innerWidth;
+            starC.height = auroraC.height = beehiveC.height = innerHeight;
+            sensC.height = 180;
+        }
+        addEventListener('resize', resize); resize();
+
+        /* ===== ПАРАЛАКС ===== */
+        let mouseX = 0.5;
+        let mouseY = 0.5;
+        let targetMouseX = 0.5;
+        let targetMouseY = 0.5;
+
+        addEventListener('mousemove', (e) => {
+            targetMouseX = e.clientX / innerWidth;
+            targetMouseY = e.clientY / innerHeight;
+        });
+
+        function updateParallax() {
+            mouseX += (targetMouseX - mouseX) * 0.05;
+            mouseY += (targetMouseY - mouseY) * 0.05;
+        }
+
+        /* ===== ЗІРКИ ===== */
+        const stars = Array.from({ length: 300 }, () => ({
+            x: Math.random(),
+            y: Math.random(),
+            z: Math.random() * 0.8 + 0.2,
+            twinkle: Math.random() * Math.PI * 2,
+            speed: 0.3 + Math.random() * 0.7
+        }));
+
+        function drawStars() {
+            sctx.clearRect(0, 0, starC.width, starC.height);
+            stars.forEach(s => {
+                s.y += 0.0002 * s.speed * (1 + s.z * 2);
+                if (s.y > 1) s.y = -0.01;
+                s.twinkle += 0.03;
+
+                const px = s.x + (mouseX - 0.5) * 0.05;
+                const py = s.y + (mouseY - 0.5) * 0.025;
+
+                const brightness = 0.3 + s.z * 0.5 + Math.sin(s.twinkle) * 0.2;
+                sctx.globalAlpha = brightness;
+                sctx.fillStyle = "#fff";
+                sctx.beginPath();
+                sctx.arc(px * starC.width, py * starC.height, s.z * 1.8, 0, Math.PI * 2);
+                sctx.fill();
+            });
+        }
+
+        /* ===== NOAA DATA ===== */
+        let ssn = 0;
+        let protonFlux = 0;
+        let kpIndex = 0;
+        let solarWind = 400;
+        let bz = 0;
+        let electronFlux = 0;
+        let radiationLevel = 0;
+        let stormLevel = 0;
+        let auroraActive = false;
+        let recentFlare = { class: 'None', time: '' };
+        let activityLevel = 1;
+        let honeyProduction = 0;
+
+        async function updateSpaceWeather() {
+            try {
+                const rSSN = await fetch('https://services.swpc.noaa.gov/json/solar-cycle/predicted-solar-cycle.json');
+                const dSSN = await rSSN.json();
+                ssn = dSSN[dSSN.length - 1]?.predicted_ssn || 10;
+
+                try {
+                    const rProton = await fetch('https://services.swpc.noaa.gov/json/goes/primary/integral-protons-plot-6-hour.json');
+                    const dProton = await rProton.json();
+                    if (dProton?.length) {
+                        protonFlux = parseFloat(dProton[dProton.length - 1].flux) || 1;
+                    }
+                } catch (e) {
+                    protonFlux = 1 + Math.random() * 5;
+                }
+
+                const rFlare = await fetch('https://services.swpc.noaa.gov/json/goes/primary/xray-flares-7-day.json');
+                const flares = await rFlare.json();
+
+                if (flares?.length) {
+                    const latest = flares[flares.length - 1];
+                    recentFlare = {
+                        class: latest.current_class || latest.max_class || 'C0.0',
+                        time: latest.peak_time || latest.time_tag || ''
+                    };
+                    document.getElementById('flare').textContent = recentFlare.class;
+                }
+
+                try {
+                    const rKp = await fetch('https://services.swpc.noaa.gov/json/planetary_k_index_1m.json');
+                    const dKp = await rKp.json();
+                    if (dKp?.length) {
+                        kpIndex = parseFloat(dKp[dKp.length - 1].kp_index) || 0;
+                    }
+                } catch (e) {
+                    kpIndex = Math.random() * 3;
+                }
+
+                try {
+                    const rWind = await fetch('https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json');
+                    const dWind = await rWind.json();
+                    if (dWind?.length) {
+                        const latest = dWind[dWind.length - 1];
+                        solarWind = parseFloat(latest.wind_speed) || 400;
+                        bz = parseFloat(latest.bz) || 0;
+                    }
+                } catch (e) {
+                    solarWind = 350 + Math.random() * 200;
+                    bz = (Math.random() - 0.5) * 20;
+                }
+
+                try {
+                    const rElectron = await fetch('https://services.swpc.noaa.gov/json/goes/primary/integral-electrons-plot-6-hour.json');
+                    const dElectron = await rElectron.json();
+                    if (dElectron?.length) {
+                        electronFlux = parseFloat(dElectron[dElectron.length - 1].flux) || 100;
+                    }
+                } catch (e) {
+                    electronFlux = 100 + Math.random() * 900;
+                }
+
+                let flareBoost = 0;
+                if (recentFlare.class.startsWith('X')) flareBoost = 0.9;
+                else if (recentFlare.class.startsWith('M')) flareBoost = 0.5;
+                else if (recentFlare.class.startsWith('C')) flareBoost = 0.15;
+
+                radiationLevel = Math.min(1, (Math.log10(protonFlux + 1) / 5) + flareBoost * 0.7);
+
+                const bzFactor = bz < 0 ? Math.abs(bz) / 20 : 0;
+                stormLevel = Math.min(1, (kpIndex / 9) + bzFactor * 0.3);
+
+                auroraActive = kpIndex >= 5 || (kpIndex >= 3 && bz < -5);
+
+                activityLevel = 0.5 + (ssn / 150) + (solarWind / 2000) + flareBoost * 0.4;
+                honeyProduction = Math.min(100, (ssn / 2) + (activityLevel * 20));
+
+                document.getElementById('ssn').textContent = ssn.toFixed(1);
+                document.getElementById('proton').textContent = protonFlux.toFixed(2);
+                document.getElementById('kp').textContent = kpIndex.toFixed(1);
+                document.getElementById('wind').textContent = solarWind.toFixed(0);
+                document.getElementById('bz').textContent = bz.toFixed(1);
+                document.getElementById('electron').textContent = electronFlux.toFixed(0);
+
+                document.getElementById('rad').textContent =
+                    radiationLevel < 0.2 ? 'Low' :
+                        radiationLevel < 0.5 ? 'Moderate' :
+                            radiationLevel < 0.8 ? 'High' : 'Severe';
+
+                document.getElementById('activity').textContent =
+                    activityLevel < 0.8 ? 'Slow' :
+                        activityLevel < 1.2 ? 'Normal' :
+                            activityLevel < 1.8 ? 'Active' : 'Hyperactive';
+
+                document.getElementById('honey').textContent = honeyProduction.toFixed(1);
+
+            } catch (e) {
+                console.log('Weather update error:', e);
+                ssn = 15 + Math.random() * 30;
+                kpIndex = Math.random() * 5;
+                solarWind = 400 + Math.random() * 200;
+            }
+        }
+
+        updateSpaceWeather();
+        setInterval(updateSpaceWeather, 600 * 1000);
+
+        /* ===== АВРОРА ===== */
+        const auroraWaves = Array.from({ length: 5 }, (_, i) => ({
+            offset: i * 0.15,
+            speed: 0.0008 + i * 0.0002,
+            amplitude: 25 + i * 10,
+            phase: Math.random() * Math.PI * 2
+        }));
+
+        function drawAurora() {
+            actx.clearRect(0, 0, auroraC.width, auroraC.height);
+
+            if (!auroraActive && stormLevel < 0.3) return;
+
+            const intensity = Math.max(stormLevel, auroraActive ? 0.6 : 0);
+            const time = Date.now() * 0.001;
+
+            auroraWaves.forEach((wave, idx) => {
+                wave.phase += wave.speed;
+
+                const gradient = actx.createLinearGradient(0, 0, 0, auroraC.height * 0.35);
+                const hue1 = 45 + Math.sin(time * 0.3 + idx) * 30;
+                const hue2 = 60 + Math.cos(time * 0.4 + idx) * 40;
+
+                gradient.addColorStop(0, `hsla(${hue1}, 80%, 60%, ${intensity * 0.1})`);
+                gradient.addColorStop(0.5, `hsla(${hue2}, 90%, 50%, ${intensity * 0.18})`);
+                gradient.addColorStop(1, `hsla(${hue1}, 70%, 40%, 0)`);
+
+                actx.fillStyle = gradient;
+                actx.beginPath();
+                actx.moveTo(0, auroraC.height * 0.2);
+
+                for (let x = 0; x <= auroraC.width; x += 10) {
+                    const y = auroraC.height * 0.2 +
+                        Math.sin(x * 0.01 + wave.phase) * wave.amplitude * intensity +
+                        Math.sin(x * 0.005 + wave.phase * 1.5) * wave.amplitude * 0.5 * intensity;
+                    actx.lineTo(x, y);
+                }
+
+                actx.lineTo(auroraC.width, 0);
+                actx.lineTo(0, 0);
+                actx.closePath();
+                actx.fill();
+            });
+        }
+
+        /* ===== ВУЛИК ===== */
+        const hiveX = beehiveC.width * 0.5;
+        const hiveY = beehiveC.height * 0.7;
+        const hiveSize = 80;
+
+        function drawHive() {
+            const px = hiveX + (mouseX - 0.5) * 20;
+            const py = hiveY + (mouseY - 0.5) * 10;
+
+            // Тіло вулика
+            bctx.fillStyle = 'rgba(139,90,43,0.9)';
+            bctx.beginPath();
+            bctx.moveTo(px, py - hiveSize);
+            bctx.lineTo(px + hiveSize * 0.6, py - hiveSize * 0.3);
+            bctx.lineTo(px + hiveSize * 0.6, py + hiveSize * 0.3);
+            bctx.lineTo(px, py + hiveSize * 0.5);
+            bctx.lineTo(px - hiveSize * 0.6, py + hiveSize * 0.3);
+            bctx.lineTo(px - hiveSize * 0.6, py - hiveSize * 0.3);
+            bctx.closePath();
+            bctx.fill();
+
+            // Смуги
+            bctx.strokeStyle = 'rgba(101,67,33,0.8)';
+            bctx.lineWidth = 3;
+            for (let i = 0; i < 5; i++) {
+                const y = py - hiveSize * 0.7 + i * hiveSize * 0.35;
+                bctx.beginPath();
+                bctx.moveTo(px - hiveSize * 0.5, y);
+                bctx.lineTo(px + hiveSize * 0.5, y);
+                bctx.stroke();
+            }
+
+            // Вхід
+            bctx.fillStyle = 'rgba(0,0,0,0.7)';
+            bctx.beginPath();
+            bctx.arc(px, py, hiveSize * 0.15, 0, Math.PI * 2);
+            bctx.fill();
+
+            // Свічення при високій активності
+            if (activityLevel > 1.5 || recentFlare.class.startsWith('X')) {
+                bctx.globalAlpha = 0.3 + Math.sin(Date.now() * 0.003) * 0.2;
+                bctx.fillStyle = recentFlare.class.startsWith('X') ?
+                    'rgba(255,100,50,0.4)' : 'rgba(255,215,0,0.4)';
+                bctx.beginPath();
+                bctx.arc(px, py, hiveSize * 0.9, 0, Math.PI * 2);
+                bctx.fill();
+                bctx.globalAlpha = 1;
+            }
+        }
+
+        /* ===== БДЖОЛИ ===== */
+        class Bee {
+            constructor() {
+                this.x = hiveX + (Math.random() - 0.5) * 100;
+                this.y = hiveY + (Math.random() - 0.5) * 100;
+                this.vx = (Math.random() - 0.5) * 2;
+                this.vy = (Math.random() - 0.5) * 2;
+                this.phase = Math.random() * Math.PI * 2;
+                this.size = 3 + Math.random() * 2;
+                this.mutation = 0;
+                this.energy = 0;
+                this.age = 0;
+                this.maxAge = 100 + Math.random() * 100;
+                this.cycleMemory = 0;
+                this.returning = false;
+                this.honeyCollected = 0;
+            }
+
+            update() {
+                this.age += 0.1 * activityLevel;
+
+                // Мутація від радіації
+                this.mutation = Math.max(0, this.mutation + radiationLevel * 0.01 - 0.003);
+                this.mutation = Math.min(1, this.mutation);
+
+                // Енергія від бурь
+                this.energy = Math.max(0, this.energy + stormLevel * 0.02 - 0.01);
+                this.energy = Math.min(1, this.energy);
+
+                // Збір меду
+                if (!this.returning && Math.random() < 0.001 * activityLevel) {
+                    this.honeyCollected += 0.1 * activityLevel;
+                    if (this.honeyCollected > 1) this.returning = true;
+                }
+
+                const px = hiveX + (mouseX - 0.5) * 20;
+                const py = hiveY + (mouseY - 0.5) * 10;
+
+                if (this.returning) {
+                    // Повернення до вулика
+                    const dx = px - this.x;
+                    const dy = py - this.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+
+                    if (dist < 20) {
+                        this.returning = false;
+                        this.honeyCollected = 0;
+                        this.x = px + (Math.random() - 0.5) * 40;
+                        this.y = py + (Math.random() - 0.5) * 40;
+                    } else {
+                        this.vx += dx / dist * 0.1;
+                        this.vy += dy / dist * 0.1;
+                    }
+                } else {
+                    // Польоти за даними сонця
+                    const speed = activityLevel * (1 + this.energy * 0.5);
+
+                    // Вплив спалахів
+                    if (recentFlare.class.startsWith('X')) {
+                        this.vx += (Math.random() - 0.5) * 0.5;
+                        this.vy += (Math.random() - 0.5) * 0.5;
+                    } else if (recentFlare.class.startsWith('M')) {
+                        this.vx += (Math.random() - 0.5) * 0.3;
+                        this.vy += (Math.random() - 0.5) * 0.3;
+                    }
+
+                    // Вплив Kp (хаос)
+                    if (kpIndex > 5) {
+                        this.vx += (Math.random() - 0.5) * 0.4;
+                        this.vy += (Math.random() - 0.5) * 0.4;
+                    }
+
+                    // Синусоїдальний рух
+                    this.phase += 0.05 * speed;
+                    this.vx += Math.sin(this.phase) * 0.2;
+                    this.vy += Math.cos(this.phase * 1.3) * 0.2;
+                }
+
+                // Обмеження швидкості
+                const maxSpeed = 3 * activityLevel;
+                const currentSpeed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+                if (currentSpeed > maxSpeed) {
+                    this.vx = (this.vx / currentSpeed) * maxSpeed;
+                    this.vy = (this.vy / currentSpeed) * maxSpeed;
+                }
+
+                // Тертя
+                this.vx *= 0.98;
+                this.vy *= 0.98;
+
+                // Рух
+                this.x += this.vx;
+                this.y += this.vy;
+
+                // Межі
+                if (this.x < 0) this.x = beehiveC.width;
+                if (this.x > beehiveC.width) this.x = 0;
+                if (this.y < 0) this.y = beehiveC.height;
+                if (this.y > beehiveC.height) this.y = 0;
+            }
+
+            draw() {
+                const hue = this.mutation > 0.5 ? 0 + this.mutation * 30 : 45 - this.mutation * 20;
+                const brightness = this.returning ? 70 : 60;
+
+                // Тіло
+                bctx.fillStyle = `hsl(${hue}, 90%, ${brightness}%)`;
+                bctx.beginPath();
+                bctx.ellipse(this.x, this.y, this.size * 1.5, this.size, this.phase, 0, Math.PI * 2);
+                bctx.fill();
+
+                // Смуги
+                bctx.strokeStyle = `rgba(0,0,0,0.6)`;
+                bctx.lineWidth = 1;
+                bctx.beginPath();
+                bctx.moveTo(this.x - this.size, this.y);
+                bctx.lineTo(this.x + this.size, this.y);
+                bctx.stroke();
+
+                // Крила
+                const wingPhase = Math.sin(Date.now() * 0.05 + this.phase);
+                bctx.globalAlpha = 0.3;
+                bctx.fillStyle = 'rgba(200,220,255,0.6)';
+                bctx.beginPath();
+                bctx.ellipse(this.x - this.size, this.y - this.size * 0.5,
+                    this.size * 1.2, this.size * 0.8, wingPhase * 0.3, 0, Math.PI * 2);
+                bctx.fill();
+                bctx.beginPath();
+                bctx.ellipse(this.x + this.size, this.y - this.size * 0.5,
+                    this.size * 1.2, this.size * 0.8, -wingPhase * 0.3, 0, Math.PI * 2);
+                bctx.fill();
+                bctx.globalAlpha = 1;
+
+                // Енергетичне свічення
+                if (this.energy > 0.5 || electronFlux > 1000) {
+                    bctx.globalAlpha = 0.4 + Math.sin(Date.now() * 0.01) * 0.2;
+                    bctx.fillStyle = 'rgba(100,200,255,0.5)';
+                    bctx.beginPath();
+                    bctx.arc(this.x, this.y, this.size * 2.5, 0, Math.PI * 2);
+                    bctx.fill();
+                    bctx.globalAlpha = 1;
+                }
+
+                this.screenX = this.x;
+                this.screenY = this.y;
+                this.screenRadius = this.size * 3;
+            }
+
+            resetForNewCycle() {
+                this.cycleMemory = Math.min(3, this.cycleMemory + this.age / 100);
+                this.age = 0;
+                this.mutation *= 0.3;
+                this.energy *= 0.2;
+                this.honeyCollected = 0;
+                this.returning = false;
+            }
+
+            getInfo() {
+                return `
+      <b>Type:</b> Solar Bee<br>
+      <b>Age:</b> ${this.age.toFixed(1)} / ${this.maxAge.toFixed(1)}<br>
+      <b>Status:</b> ${this.returning ? 'Returning to Hive' : 'Collecting'}<br>
+      <b>Honey Collected:</b> ${(this.honeyCollected * 100).toFixed(1)}%<br>
+      <b>Mutation:</b> ${(this.mutation * 100).toFixed(1)}%<br>
+      <b>Energy:</b> ${(this.energy * 100).toFixed(1)}%<br>
+      <b>Cycle Memory:</b> ${this.cycleMemory.toFixed(2)}<br>
+      <b>Speed:</b> ${Math.sqrt(this.vx * this.vx + this.vy * this.vy).toFixed(2)}<br>
+      <b>Health:</b> ${((1 - this.mutation) * 100).toFixed(0)}%
+    `;
+            }
+        }
+
+        const bees = Array.from({ length: 50 }, () => new Bee());
+
+        document.getElementById('beeCount').textContent = bees.length;
+
+        /* ===== КЛІК НА БДЖОЛУ ===== */
+        beehiveC.addEventListener('click', (e) => {
+            const rect = beehiveC.getBoundingClientRect();
+            const clickX = e.clientX - rect.left;
+            const clickY = e.clientY - rect.top;
+
+            let closestBee = null;
+            let closestDist = Infinity;
+
+            bees.forEach(bee => {
+                if (bee.screenX && bee.screenY) {
+                    const dist = Math.sqrt((bee.screenX - clickX) ** 2 + (bee.screenY - clickY) ** 2);
+                    if (dist < bee.screenRadius && dist < closestDist) {
+                        closestBee = bee;
+                        closestDist = dist;
+                    }
+                }
+            });
+
+            if (closestBee) {
+                document.getElementById('beeDetails').innerHTML = closestBee.getInfo();
+                document.getElementById('beeInfo').style.display = 'block';
+            }
+        });
+
+        document.querySelector('#beeInfo .close').addEventListener('click', () => {
+            document.getElementById('beeInfo').style.display = 'none';
+        });
+
+        /* ===== ЧАСТИНКИ ПИЛКУ ===== */
+        const pollen = [];
+        function spawnPollen() {
+            if (Math.random() < activityLevel * 0.05) {
+                pollen.push({
+                    x: Math.random() * beehiveC.width,
+                    y: Math.random() * beehiveC.height * 0.6,
+                    vx: (Math.random() - 0.5) * 0.5,
+                    vy: 0.5 + Math.random() * 1,
+                    life: 100 + Math.random() * 100,
+                    size: 2 + Math.random() * 3
+                });
+            }
+        }
+
+        function drawPollen() {
+            pollen.forEach((p, i) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life--;
+
+                if (p.life <= 0 || p.y > beehiveC.height) {
+                    pollen.splice(i, 1);
+                    return;
+                }
+
+                bctx.globalAlpha = p.life / 100;
+                bctx.fillStyle = `rgba(255,215,0,0.8)`;
+                bctx.beginPath();
+                bctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                bctx.fill();
+            });
+            bctx.globalAlpha = 1;
+        }
+
+        /* ===== СЕНСОРИ ===== */
+        function drawSensors() {
+            ctxs.clearRect(0, 0, sensC.width, sensC.height);
+            const baseY = 140;
+
+            // SSN
+            ctxs.fillStyle = `rgba(255,220,100,${0.5 + ssn / 200})`;
+            ctxs.beginPath();
+            ctxs.arc(70, baseY - 50, 12 + ssn / 35, 0, Math.PI * 2);
+            ctxs.fill();
+            ctxs.fillStyle = '#ffd';
+            ctxs.font = '10px monospace';
+            ctxs.fillText('☀ SSN', 45, baseY + 20);
+
+            // Radiation
+            const radColor = radiationLevel < 0.3 ? '#0f0' : radiationLevel < 0.7 ? '#ff0' : '#f44';
+            ctxs.strokeStyle = radColor;
+            ctxs.lineWidth = 3;
+            ctxs.beginPath();
+            ctxs.arc(180, baseY - 30, 22, -Math.PI / 2, -Math.PI / 2 + radiationLevel * Math.PI * 2);
+            ctxs.stroke();
+            ctxs.fillStyle = radColor;
+            ctxs.fillText('⚡ RAD', 155, baseY + 20);
+
+            // Activity
+            const actColor = activityLevel < 1 ? '#0af' : activityLevel < 1.5 ? '#f80' : '#f0f';
+            ctxs.strokeStyle = actColor;
+            ctxs.lineWidth = 3;
+            ctxs.beginPath();
+            ctxs.arc(290, baseY - 30, 22, -Math.PI / 2, -Math.PI / 2 + (activityLevel / 2) * Math.PI * 2);
+            ctxs.stroke();
+            ctxs.fillStyle = actColor;
+            ctxs.fillText('🐝 ACT', 265, baseY + 20);
+
+            // Honey
+            const honeyNorm = honeyProduction / 100;
+            ctxs.fillStyle = `rgba(255,215,0,${0.4 + honeyNorm * 0.6})`;
+            ctxs.fillRect(370, baseY - 50, 8, honeyNorm * 60);
+            ctxs.fillStyle = '#fd0';
+            ctxs.fillText('🍯', 365, baseY + 20);
+
+            // Cycle
+            const progress = (currentDay % 13) / 13;
+            ctxs.strokeStyle = 'rgba(255,215,0,0.8)';
+            ctxs.lineWidth = 3;
+            ctxs.beginPath();
+            ctxs.arc(460, baseY - 30, 22, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
+            ctxs.stroke();
+            ctxs.fillStyle = '#fd0';
+            ctxs.fillText('🔄', 445, baseY + 20);
+        }
+
+        /* ===== ЦИКЛІЧНА СИСТЕМА ===== */
+        const CYCLE_START = new Date('2026-01-01');
+        const CYCLE_LENGTH = 13;
+        let currentCycle = 1;
+        let currentDay = 0;
+
+        function updateCycleSystem() {
+            const now = new Date();
+            const totalDays = Math.floor((now - CYCLE_START) / 86400000);
+            currentCycle = Math.floor(totalDays / CYCLE_LENGTH) + 1;
+            currentDay = totalDays % CYCLE_LENGTH;
+
+            if (currentDay === 0 && totalDays > 0) {
+                bees.forEach(b => b.resetForNewCycle());
+            }
+
+            document.getElementById('day').textContent = currentDay;
+            document.getElementById('cycleNum').textContent = currentCycle;
+            document.getElementById('cycleDisplay').textContent = currentCycle;
+            document.getElementById('dayDisplay').textContent = currentDay;
+            document.getElementById('phase').textContent = currentDay < 13 ? 'Collection' : 'Reset';
+        }
+
+        setInterval(updateCycleSystem, 60000);
+        updateCycleSystem();
+
+        /* ===== ЗБЕРЕЖЕННЯ СТАНУ ===== */
+        function saveState() {
+            const state = {
+                bees: bees.map(b => ({
+                    age: b.age,
+                    mutation: b.mutation,
+                    energy: b.energy,
+                    cycleMemory: b.cycleMemory
+                }))
+            };
+            localStorage.setItem('beehiveState', JSON.stringify(state));
+        }
+
+        function loadState() {
+            const saved = localStorage.getItem('beehiveState');
+            if (saved) {
+                const state = JSON.parse(saved);
+                state.bees.forEach((s, i) => {
+                    if (bees[i]) {
+                        bees[i].age = s.age;
+                        bees[i].mutation = s.mutation;
+                        bees[i].energy = s.energy;
+                        bees[i].cycleMemory = s.cycleMemory;
+                    }
+                });
+            }
+        }
+
+        loadState();
+        setInterval(saveState, 30000);
+
+        /* ===== LOOP ===== */
+        function loop() {
+            updateParallax();
+            drawStars();
+            drawAurora();
+            drawSensors();
+
+            bctx.clearRect(0, 0, beehiveC.width, beehiveC.height);
+
+            // Фон
+            const bgGradient = bctx.createLinearGradient(0, beehiveC.height * 0.4, 0, beehiveC.height);
+            const bgHue = 45 + stormLevel * 20;
+            bgGradient.addColorStop(0, `hsla(${bgHue}, 20%, 8%, 0.2)`);
+            bgGradient.addColorStop(1, `hsla(${bgHue}, 30%, 12%, 0.5)`);
+            bctx.fillStyle = bgGradient;
+            bctx.fillRect(0, beehiveC.height * 0.6, beehiveC.width, beehiveC.height);
+
+            drawHive();
+
+            bees.forEach(b => {
+                b.update();
+                b.draw();
+            });
+
+            spawnPollen();
+            drawPollen();
+
+            requestAnimationFrame(loop);
+        }
+
+        loop();
+    </script>
+</body>
+
+</html>
